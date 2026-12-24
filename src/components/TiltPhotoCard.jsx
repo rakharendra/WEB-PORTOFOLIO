@@ -1,120 +1,129 @@
-// [FRONTEND CHANGE START: 3D Tilt & Parallax Photo Card with Diagonal Glass Light Sweep]
 'use client';
 
-import React, { useRef, useState, useCallback } from 'react';
-import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
 
 export default function TiltPhotoCard({
-  src = '/rakha-monokrom.png',
-  alt = 'Rakha Rendra Portrait',
+  src = '/rakha.jpeg',
+  alt = 'Foto Rakha Rendra',
   className = '',
 }) {
   const cardRef = useRef(null);
-  const [isHovered, setIsHovered] = useState(false);
-  const [glarePos, setGlarePos] = useState({ x: 50, y: 50 });
+  const [isActive, setIsActive] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [tilt, setTilt] = useState({
+    rotateX: 0,
+    rotateY: 0,
+    imgX: 0,
+    imgY: 0,
+    glareX: 50,
+    glareY: 50,
+  });
 
-  // Normalized mouse coordinates from -0.5 to 0.5
-  const mouseX = useMotionValue(0);
-  const mouseY = useMotionValue(0);
-
-  // Smooth spring physics for natural tilt feel
-  const springConfig = { stiffness: 220, damping: 18, mass: 0.5 };
-  const rotateX = useSpring(useTransform(mouseY, [-0.5, 0.5], [9, -9]), springConfig);
-  const rotateY = useSpring(useTransform(mouseX, [-0.5, 0.5], [-9, 9]), springConfig);
-
-  // Subtle image parallax shift in opposite direction
-  const imgTranslateX = useSpring(useTransform(mouseX, [-0.5, 0.5], [6, -6]), springConfig);
-  const imgTranslateY = useSpring(useTransform(mouseY, [-0.5, 0.5], [6, -6]), springConfig);
-
-  const handleMouseMove = useCallback((e) => {
-    if (!cardRef.current) return;
-    const rect = cardRef.current.getBoundingClientRect();
-    const xPct = (e.clientX - rect.left) / rect.width;
-    const yPct = (e.clientY - rect.top) / rect.height;
-
-    // Set normalized values (-0.5 to 0.5)
-    mouseX.set(xPct - 0.5);
-    mouseY.set(yPct - 0.5);
-
-    // Dynamic specular glare coordinate
-    setGlarePos({ x: xPct * 100, y: yPct * 100 });
-  }, [mouseX, mouseY]);
-
-  const handleMouseEnter = useCallback(() => {
-    setIsHovered(true);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mq.matches);
+    const onChange = (event) => setPrefersReducedMotion(event.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  const handleMouseLeave = useCallback(() => {
-    setIsHovered(false);
-    mouseX.set(0);
-    mouseY.set(0);
-  }, [mouseX, mouseY]);
+  const handlePointerMove = (event) => {
+    if (prefersReducedMotion || !cardRef.current) return;
+    const rect = cardRef.current.getBoundingClientRect();
+    const xPct = (event.clientX - rect.left) / rect.width;
+    const yPct = (event.clientY - rect.top) / rect.height;
+
+    const nx = xPct - 0.5;
+    const ny = yPct - 0.5;
+
+    setTilt({
+      rotateX: ny * -14,
+      rotateY: nx * 14,
+      imgX: nx * -10,
+      imgY: ny * -10,
+      glareX: xPct * 100,
+      glareY: yPct * 100,
+    });
+  };
+
+  const handlePointerEnter = () => {
+    setIsActive(true);
+  };
+
+  const handlePointerLeave = () => {
+    setIsActive(false);
+    setTilt({
+      rotateX: 0,
+      rotateY: 0,
+      imgX: 0,
+      imgY: 0,
+      glareX: 50,
+      glareY: 50,
+    });
+  };
 
   return (
-    <div
-      style={{ perspective: 1000 }}
-      className={`relative w-full select-none ${className}`}
-    >
-      <motion.div
+    <div style={{ perspective: '1000px' }} className={`w-full max-w-[300px] sm:max-w-[340px] lg:max-w-full mx-auto select-none ${className}`}>
+      <div
         ref={cardRef}
-        onMouseMove={handleMouseMove}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
+        data-magnetic
+        onPointerMove={handlePointerMove}
+        onPointerEnter={handlePointerEnter}
+        onPointerLeave={handlePointerLeave}
+        onClick={() => setIsActive((prev) => !prev)}
         style={{
-          rotateX,
-          rotateY,
-          transformStyle: 'preserve-3d',
+          transform: prefersReducedMotion
+            ? 'none'
+            : `rotateX(${tilt.rotateX.toFixed(2)}deg) rotateY(${tilt.rotateY.toFixed(2)}deg) scale(${isActive ? 1.03 : 1})`,
+          transition: isActive
+            ? 'transform 120ms ease-out, border-color 300ms ease, box-shadow 300ms ease'
+            : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1), border-color 300ms ease, box-shadow 300ms ease',
         }}
-        animate={{
-          scale: isHovered ? 1.025 : 1,
-        }}
-        transition={{ duration: 0.25, ease: 'easeOut' }}
-        className="relative rounded-3xl overflow-hidden w-full aspect-[4/5] bg-[#0A0F1D] border border-white/10 hover:border-brand-blue/40 shadow-[0_20px_50px_rgba(0,0,0,0.55)] hover:shadow-[0_25px_60px_rgba(17,158,246,0.25)] transition-[border-color,box-shadow] duration-500 cursor-pointer will-change-transform"
+        className="group relative aspect-[4/5] w-full overflow-hidden rounded-2xl border border-white/20 bg-white/[0.04] backdrop-blur-md shadow-[0_18px_45px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.22)] hover:border-[#FFC480]/55 hover:shadow-[0_22px_55px_rgba(235,118,36,0.26)] cursor-pointer will-change-transform"
       >
-        {/* Parallax Image Layer */}
-        <motion.div
+        {/* Foto dengan parallax berlawanan arah */}
+        <div
           style={{
-            x: imgTranslateX,
-            y: imgTranslateY,
-            scale: 1.06,
+            transform: prefersReducedMotion
+              ? 'none'
+              : `translate3d(${tilt.imgX.toFixed(2)}px, ${tilt.imgY.toFixed(2)}px, 0) scale(1.07)`,
+            transition: isActive
+              ? 'transform 120ms ease-out'
+              : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
-          className="w-full h-full will-change-transform"
+          className="h-full w-full will-change-transform"
         >
           <img
             src={src}
             alt={alt}
-            className="w-full h-full object-cover select-none pointer-events-none"
-            loading="lazy"
+            className="h-full w-full object-cover object-top pointer-events-none select-none"
           />
-        </motion.div>
+        </div>
 
-        {/* 1. Diagonal Glass Light Sweep (Triggered on hover with smooth transition) */}
+        {/* Sapuan cahaya kaca diagonal saat hover/tap */}
         <div
-          className={`absolute inset-0 pointer-events-none overflow-hidden rounded-3xl transition-opacity duration-300 ${
-            isHovered ? 'opacity-100' : 'opacity-0'
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 overflow-hidden rounded-2xl transition-opacity duration-300 ${
+            isActive ? 'opacity-100' : 'opacity-0'
           }`}
         >
-          {/* Diagonal Sheen Beam that sweeps across the card */}
           <div
-            className={`absolute -inset-[100%] w-[300%] h-[300%] bg-gradient-to-r from-transparent via-white/15 to-transparent -rotate-45 transform transition-transform duration-1000 ease-out pointer-events-none ${
-              isHovered ? 'translate-x-[60%] translate-y-[60%]' : '-translate-x-[60%] -translate-y-[60%]'
+            className={`pointer-events-none absolute -inset-[100%] h-[300%] w-[300%] -rotate-45 bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 ease-out ${
+              isActive ? 'translate-x-[55%] translate-y-[55%]' : '-translate-x-[55%] -translate-y-[55%]'
             }`}
           />
         </div>
 
-        {/* 2. Interactive Specular Cursor Glare (Follows mouse position for realistic 3D sheen) */}
+        {/* Sorot cahaya tembaga mengikuti posisi kursor */}
         <div
-          className="absolute inset-0 pointer-events-none rounded-3xl transition-opacity duration-300"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-2xl transition-opacity duration-300"
           style={{
-            opacity: isHovered ? 1 : 0,
-            background: `radial-gradient(circle 180px at ${glarePos.x}% ${glarePos.y}%, rgba(255, 255, 255, 0.16) 0%, rgba(17, 158, 246, 0.08) 40%, transparent 80%)`,
+            opacity: isActive && !prefersReducedMotion ? 1 : 0,
+            background: `radial-gradient(circle 160px at ${tilt.glareX}% ${tilt.glareY}%, rgba(255, 224, 181, 0.24) 0%, rgba(235, 118, 36, 0.12) 45%, transparent 80%)`,
           }}
         />
-
-        {/* Subtle Edge Highlight Ring */}
-        <div className="absolute inset-0 rounded-3xl border border-white/[0.08] pointer-events-none" />
-      </motion.div>
+      </div>
     </div>
   );
 }
-// [FRONTEND CHANGE END: 3D Tilt & Parallax Photo Card with Diagonal Glass Light Sweep]
